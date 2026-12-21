@@ -1,0 +1,55 @@
+{
+  "name": "growth-analyzer",
+  "version": "0.2.0",
+  "description": "Electron desktop GUI for growth analysis workbooks",
+  "main": "electron/main.js",
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "preinstall": "node scripts/check-node-version.js",
+    "start": "electron .",
+    "build:backend": "node scripts/build-backend.js",
+    "prebuild": "npm run build:backend",
+    "build": "electron-builder --win --config.directories.output=%LOCALAPPDATA%\\GrowthAnalyzerBuild",
+    "test:js": "node --test"
+  },
+  "devDependencies": {
+    "electron": "^43.8.7",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "jp.ac.osaka-u.growth-analyzer",
+    "productName": "Growth Analyzer",
+    "afterPack": "scripts/check-backend.js",
+    "directories": {
+      "buildResources": "build-resources"
+    },
+    "fileAssociations": [
+      {
+        "ext": "growthdata",
+        "name": "Growth Analyzer Data",
+        "description": "Growth Analyzer data archive",
+        "icon": "icon.ico"
+      }
+    ],
+    "files": [
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/python/growth-analyzer-backend",
+        "to": "backend"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "icon.ico"
+    },
+    "nsis": {
+      "perMachine": true
+    }
+  }
+}
