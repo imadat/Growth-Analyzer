@@ -1,5 +1,5 @@
-# Created by https://www.toptal.com/developers/gitignore/api/windows,macos,linux,python,nextjs,react,visualstudiocode
-# Edit at https://www.toptal.com/developers/gitignore?templates=windows,macos,linux,python,nextjs,react,visualstudiocode
+# Created by https://www.toptal.com/developers/gitignore/api/windows,macos,linux,python
+# Edit at https://www.toptal.com/developers/gitignore?templates=windows,macos,linux,python
 
 ### Linux ###
 *~
@@ -49,41 +49,6 @@ Temporary Items
 # iCloud generated files
 *.icloud
 
-### NextJS ###
-# dependencies
-/node_modules
-/.pnp
-.pnp.js
-
-# testing
-/coverage
-
-# next.js
-/.next/
-/out/
-
-# production
-/build
-
-# misc
-*.pem
-
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-
-# local env files
-.env*.local
-
-# vercel
-.vercel
-
-# typescript
-*.tsbuildinfo
-next-env.d.ts
-
 ### Python ###
 # Byte-compiled / optimized / DLL files
 __pycache__/
@@ -118,6 +83,7 @@ MANIFEST
 #  before PyInstaller builds the exe, so as to inject date/other infos into it.
 *.manifest
 *.spec
+!growth-analyzer-backend.spec
 
 # Installer logs
 pip-log.txt
@@ -256,40 +222,6 @@ poetry.toml
 # LSP config files
 pyrightconfig.json
 
-### react ###
-.DS_*
-logs
-**/*.backup.*
-**/*.back.*
-
-node_modules
-bower_components
-
-*.sublime*
-
-psd
-thumb
-sketch
-
-### VisualStudioCode ###
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
-!.vscode/*.code-snippets
-
-# Local History for Visual Studio Code
-.history/
-
-# Built Visual Studio Code Extensions
-*.vsix
-
-### VisualStudioCode Patch ###
-# Ignore all local history of files
-.history
-.ionide
-
 ### Windows ###
 # Windows thumbnail cache files
 Thumbs.db
@@ -316,7 +248,13 @@ $RECYCLE.BIN/
 # Windows shortcuts
 *.lnk
 
-# End of https://www.toptal.com/developers/gitignore/api/windows,macos,linux,python,nextjs,react,visualstudiocode
+# End of https://www.toptal.com/developers/gitignore/api/windows,macos,linux,python
 
-/release/
-!backend/poetry.toml
+*.code-workspace
+
+# Electron / pnpm
+node_modules/
+.pnpm-store/
+release/
+artifacts/
+tmp/
