@@ -1,6 +1,6 @@
 {
   "name": "growth-analyzer",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "Electron desktop GUI for growth analysis workbooks",
   "main": "electron/main.js",
   "private": true,
