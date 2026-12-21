@@ -1,0 +1,22 @@
+[project]
+name = "growth-analyzer"
+version = "1.0.0"
+description = ""
+authors = [
+    {name = "Tatsumi Imada",email = "tatsumi.imada@ist.osaka-u.ac.jp"}
+]
+readme = "README.md"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "pyinstaller (>=6.16.0,<7.0.0)",
+    "pandas (>=2.3.3,<3.0.0)",
+    "openpyxl (>=3.1.5,<4.0.0)",
+    "matplotlib (>=3.10.7,<4.0.0)",
+    "flake8 (>=7.3.0,<8.0.0)",
+    "statsmodels (>=0.14.6,<0.15.0)"
+]
+
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"

@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'">
+  <title>Growth Analyzer</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand"><span class="brand-mark">GA</span><span>Growth Analyzer</span></div>
+    <div class="file-bar">
+      <span id="fileName" class="file-name">No workbook selected</span>
+      <button id="saveGrowthDataButton" class="button secondary" disabled>Save</button>
+      <button id="saveDefaultsButton" class="button secondary">Save Defaults</button>
+      <button id="exportResultsButton" class="button secondary" disabled>Export Results</button>
+      <button id="reloadButton" class="button secondary" disabled>Reload</button>
+      <button id="openButton" class="button primary">Open data</button>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Analysis tabs">
+    <button class="tab-button active" data-tab="data">Data</button>
+    <button class="tab-button" data-tab="analysis">Analysis</button>
+    <button class="tab-button" data-tab="comparison">Comparison</button>
+    <button class="tab-button" data-tab="rate">Rate</button>
+  </nav>
+
+  <main>
+    <section id="emptyState" class="empty-state">
+      <div class="empty-icon">↗</div>
+      <h1>Open an Excel workbook or .growthdata file to begin</h1>
+      <p>Excel workbooks must contain an <strong>OD</strong> sheet with a Time column.</p>
+    </section>
+
+    <section id="dataTab" class="tab-panel hidden">
+      <aside class="panel sidebar">
+        <h2>Sheets</h2>
+        <div id="sheetList" class="list"></div>
+        <hr>
+        <button id="customDataButton" class="list-button">Custom data</button>
+      </aside>
+      <section class="panel workspace">
+        <div class="panel-heading"><h2 id="dataTitle">Data preview</h2><span id="dataMeta" class="muted"></span></div>
+        <div class="table-wrap data-preview"><table id="dataTable"></table></div>
+        <section id="customDataEditor" class="custom-data-editor hidden" aria-label="Custom data editor">
+          <p class="hint">Enter measurements to plot in Rate with the same figure settings. Include units in the item name. Blank cells are omitted; zero is a valid value. Use names such as A.1 and A.2 to group replicates.</p>
+          <form id="addCustomItemForm" class="custom-data-toolbar">
+            <label class="field"><span>Item name (including unit)</span><input id="customItemName" placeholder="Yield (g/g)" required></label>
+            <button class="button primary" type="submit">Add item</button>
+            <button id="plotCustomDataButton" class="button secondary" type="button">Plot custom data in Rate</button>
+          </form>
+          <form id="addCustomSampleForm" class="custom-data-toolbar">
+            <label class="field"><span>Sample name</span><input id="customSampleName" placeholder="A.1" list="customSampleSuggestions" required></label>
+            <datalist id="customSampleSuggestions"></datalist>
+            <button class="button secondary" type="submit">Add sample</button>
+          </form>
+          <details class="custom-data-import">
+            <summary>Paste table from Excel</summary>
+            <p class="hint">Copy a table including its header: Sample, then item names. Matching samples and items are updated; other values are kept.</p>
+            <label class="field"><span>Tab-separated table</span><textarea id="customDataPaste" rows="4" placeholder="Sample&#9;Yield (g/g)&#10;A.1&#9;0.5&#10;A.2&#9;0.6"></textarea></label>
+            <button id="importCustomDataButton" class="button secondary" type="button">Import table</button>
+          </details>
+          <p id="customDataStatus" class="hint" role="status"></p>
+          <div class="table-wrap custom-data-table"><table id="customDataTable"></table></div>
+        </section>
+        <details id="tukeyResultsPanel" class="rate-results hidden" open>
+          <summary>Tukey–Kramer results</summary>
+          <div class="tukey-result-grid">
+            <div><h3>Group statistics</h3><div class="table-wrap"><table id="tukeySummaryTable"></table></div></div>
+            <div><h3>Pairwise comparisons</h3><div class="table-wrap"><table id="tukeyComparisonTable"></table></div></div>
+          </div>
+        </details>
+      </section>
+      <aside class="panel config-panel">
+        <h2>Calculation range</h2>
+        <label class="field"><span>Dry cell weight (g L⁻¹)</span><input id="dcwCoeff" type="number" step="0.01" value="0.3"></label>
+        <label class="field"><span>Time unit</span><select id="timeUnit"><option value="hours">Hours</option><option value="minutes">Minutes</option><option value="seconds">Seconds</option></select></label>
+        <label class="check"><input id="useYRange" type="checkbox" checked><span>Use Y range</span></label>
+        <label class="field"><span>Y item</span><select id="yRangeSheet"></select></label>
+        <div class="field-row">
+          <label class="field"><span>Y min</span><input id="rangeYMin" type="number" step="any" value="0.2"></label>
+          <label class="field"><span>Y max</span><input id="rangeYMax" type="number" step="any" value="0.8"></label>
+        </div>
+        <label class="check"><input id="useTimeRange" type="checkbox"><span>Use Time range</span></label>
+        <div class="field-row">
+          <label class="field"><span>Time min</span><input id="timeMin" type="number" step="any"></label>
+          <label class="field"><span>Time max</span><input id="timeMax" type="number" step="any"></label>
+        </div>
+        <label class="check"><input id="useCustomTimeRanges" type="checkbox"><span>Customize Time by sample</span></label>
+        <details id="customTimeRangePanel" class="custom-time-panel hidden" open>
+          <summary>Custom Time ranges</summary>
+          <p class="hint">Enabled rows override the common Time range for both Growth and every uptake/production rate of that sample.</p>
+          <div class="custom-time-header"><span></span><span>Sample</span><span>Min</span><span>Max</span></div>
+          <div id="customTimeRanges" class="custom-time-rows"></div>
+        </details>
+        <button id="recalculateButton" class="button primary full">Recalculate rates</button>
+        <hr>
+        <h3>Tukey–Kramer HSD</h3>
+        <label class="field"><span>Metric</span><select id="tukeyMetric"></select></label>
+        <label class="field"><span>Grouping</span><select id="tukeyGroupMode"><option value="prefix">Prefix</option><option value="exact">Exact sample name</option></select></label>
+        <label class="field"><span>Separator</span><input id="tukeySeparator" value="."></label>
+        <label class="field"><span>Alpha</span><input id="tukeyAlpha" type="number" min="0.001" max="0.999" step="0.001" value="0.05"></label>
+        <button id="runTukeyButton" class="button primary full">Run Tukey–Kramer</button>
+        <p id="tukeyStatus" class="hint"></p>
+      </aside>
+    </section>
+
+    <section id="analysisTab" class="tab-panel hidden">
+      <aside class="panel sidebar analysis-sidebar">
+        <div class="selection-heading"><h2>Items</h2><button id="toggleAnalysisItems" class="text-button">Select all</button></div>
+        <div id="analysisItems" class="check-list analysis-choices"></div>
+        <hr>
+        <h2>Sample names</h2>
+        <p class="hint">Display names are shared across all graphs. Leave blank to use the original name.</p>
+        <div id="analysisSampleNames" class="sample-name-list"></div>
+      </aside>
+      <section class="panel workspace">
+        <div class="panel-heading"><h2>Time-course analysis</h2><span id="analysisSummary" class="muted"></span></div>
+        <div id="analysisPlot" class="analysis-plot-grid"></div>
+      </section>
+      <aside class="panel config-panel analysis-config">
+        <h2>Analysis config</h2>
+        <h3>Figure</h3>
+        <div class="field-row"><label class="field"><span>Width (mm)</span><input id="analysisWidthMm" type="number" min="20" step="1" value="45"></label><label class="field"><span>Height (mm)</span><input id="analysisHeightMm" type="number" min="20" step="1" value="45"></label></div>
+        <div class="field-row"><label class="field"><span>Font size</span><input id="analysisFontSize" type="number" min="4" step="0.5" value="8"></label><label class="field"><span>Line width</span><input id="analysisLineWidth" type="number" min="0.1" step="0.1" value="1.2"></label></div>
+        <label class="field"><span>Marker size</span><input id="analysisMarkerSize" type="number" min="0" step="0.5" value="3.5"></label>
+        <hr>
+        <h3>Calculation area</h3>
+        <label class="check"><input id="analysisFillCalculatedArea" type="checkbox" checked><span>Fill calculated area</span></label>
+        <label class="check"><input id="analysisEnlargeFilledArea" type="checkbox"><span>Enlarge filled area</span></label>
+        <label class="field"><span>Fill color</span><input id="analysisFillColor" type="color" value="#d95f59"></label>
+        <label class="field"><span>Fill opacity</span><input id="analysisFillAlpha" type="number" min="0" max="1" step="0.05" value="0.15"></label>
+      </aside>
+    </section>
+
+    <section id="comparisonTab" class="tab-panel hidden">
+      <aside class="panel sidebar comparison-sidebar">
+        <div class="selection-heading"><h2>Sheets</h2><button id="toggleComparisonSheets" class="text-button">Select all</button></div>
+        <div id="comparisonSheets" class="check-list comparison-sheet-choices"></div>
+        <hr>
+        <div class="selection-heading">
+          <h2>Samples</h2>
+          <div class="sample-selection-actions">
+            <button id="selectAllComparisonSamples" class="text-button">Select all</button>
+            <button id="unselectAllComparisonSamples" class="text-button">Unselect all</button>
+          </div>
+        </div>
+        <p class="hint">Edit the display name below each original sample name. Names are shared across all graphs.</p>
+        <div id="comparisonSamples" class="rate-rows comparison-sample-rows"></div>
+      </aside>
+      <section class="panel workspace">
+        <div class="panel-heading"><div><h2>Comparison plots</h2><span id="comparisonSummary" class="muted"></span></div><div class="button-group"><button id="comparisonExportLegend" class="button secondary">Export Legend</button><button id="comparisonExportFigure" class="button secondary">Export Figure</button></div></div>
+        <div id="comparisonPlot" class="comparison-plot-grid"></div>
+      </section>
+      <aside id="comparisonConfigPanel" class="panel config-panel comparison-config collapsible-config-panel">
+        <div class="config-panel-heading">
+          <h2>Comparison config</h2>
+          <button id="toggleComparisonConfig" class="sidebar-collapse-button" type="button" aria-expanded="true" aria-label="Hide Comparison config" title="Hide Comparison config">&#x203a;</button>
+        </div>
+        <details class="comparison-config-section">
+          <summary>Display &amp; colors</summary>
+          <label class="field"><span>Display</span><select id="comparisonMode"><option value="sample">Samples</option><option value="group">Group mean</option></select></label>
+          <label class="field"><span>Separator</span><input id="comparisonSeparator" value="."></label>
+          <label class="field"><span>Color preset</span><select id="comparisonPalette"><option>Okabe-Ito</option><option>Tableau 10</option><option>ColorBrewer Set2</option><option>ColorBrewer Dark2</option><option>Viridis</option><option>Plasma</option><option>Inferno</option><option>Magma</option><option>Cividis</option><option>Turbo</option></select></label>
+          <label id="comparisonPaletteSegmentsField" class="field hidden"><span>Palette segments</span><input id="comparisonPaletteSegments" type="number" min="2" max="64" step="1" value="8"></label>
+        </details>
+        <div id="comparisonGroupColorSection" class="hidden">
+          <details class="comparison-config-section">
+            <summary>Group colors &amp; markers</summary>
+            <div id="comparisonGroupColors" class="rate-rows compact"></div>
+          </details>
+          <details class="comparison-config-section comparison-style-cycles">
+            <summary>Color, Marker &amp; Line intervals</summary>
+            <label class="field"><span>Color interval</span><input id="comparisonColorCycleInterval" type="number" min="1" max="8" step="1" value="8" required></label>
+            <label class="check"><input id="comparisonColorRepeatEach" type="checkbox"><span>Repeat each color</span></label>
+            <label class="field"><span>Marker interval</span><input id="comparisonMarkerCycleInterval" type="number" min="1" max="9" step="1" value="9" required></label>
+            <label class="check"><input id="comparisonMarkerRepeatEach" type="checkbox"><span>Repeat each marker</span></label>
+            <label class="field"><span>Line interval</span><input id="comparisonLineCycleInterval" type="number" min="1" max="4" step="1" value="1" required></label>
+            <label class="check"><input id="comparisonLineRepeatEach" type="checkbox"><span>Repeat each line</span></label>
+          </details>
+        </div>
+        <details id="comparisonVisibilitySection" class="comparison-config-section">
+          <summary>Visibility</summary>
+          <label class="check"><input id="comparisonShowTitle" type="checkbox" checked><span>Show title</span></label>
+          <label class="check"><input id="comparisonShowXLabel" type="checkbox" checked><span>Show X-axis name</span></label>
+          <label class="check"><input id="comparisonShowYLabel" type="checkbox" checked><span>Show Y-axis name</span></label>
+          <label class="check"><input id="comparisonShowXTickLabels" type="checkbox" checked><span>Show X tick labels</span></label>
+          <label class="check"><input id="comparisonShowYTickLabels" type="checkbox" checked><span>Show Y tick labels</span></label>
+          <label class="check"><input id="comparisonShowLegend" type="checkbox" checked><span>Show legend</span></label>
+          <div class="field-row">
+            <label class="field"><span>Legend rows</span><input id="comparisonLegendRows" type="number" min="1" step="1" placeholder="Auto" title="Blank: Auto. Columns take priority when both are set."></label>
+            <label class="field"><span>Legend columns</span><input id="comparisonLegendColumns" type="number" min="1" step="1" placeholder="Auto" title="Blank: Auto. Columns take priority when both are set."></label>
+          </div>
+          <label class="check" title="Unchecked: left to right. Checked: top to bottom."><input id="comparisonLegendVertical" type="checkbox"><span>Arrange legend vertically</span></label>
+          <label class="check"><input id="comparisonShowGrid" type="checkbox" checked><span>Show grid</span></label>
+          <label class="check"><input id="comparisonShowError" type="checkbox" checked><span>Show error band</span></label>
+          <label class="field"><span>Error type</span><select id="comparisonErrorType"><option>Sample SD</option><option>SE</option><option>95% CI</option><option>None</option></select></label>
+        </details>
+        <details class="comparison-config-section">
+          <summary>Common axes</summary>
+          <p class="hint">These values apply to every item unless an item override is set below.</p>
+          <div class="rate-item-card comparison-common-axis-card">
+            <div class="item-axis-grid comparison-item-axis-grid">
+              <label class="field mini"><span>X label</span><input id="comparisonXLabel" value="Time"></label>
+              <label class="field mini"><span>Y label</span><input id="comparisonYLabel" placeholder="Item name"></label>
+              <label class="field mini wide"><span>Y scale</span><select id="comparisonYScale"><option value="linear">Linear</option><option value="log">Log</option></select></label>
+              <label class="field mini"><span>X min</span><input id="comparisonXMin" type="number" step="any"></label>
+              <label class="field mini"><span>X max</span><input id="comparisonXMax" type="number" step="any"></label>
+              <label class="field mini"><span>Y min</span><input id="comparisonYMin" type="number" step="any"></label>
+              <label class="field mini"><span>Y max</span><input id="comparisonYMax" type="number" step="any"></label>
+              <label class="field mini"><span>X ticks</span><input id="comparisonXTicks" placeholder="0, 12, 24"></label>
+              <label class="field mini"><span>Y ticks</span><input id="comparisonYTicks" placeholder="0.1, 1, 10"></label>
+              <label class="field mini"><span>X tick interval</span><input id="comparisonXTickInterval" type="number" min="0" step="any" placeholder="Auto"></label>
+              <label class="field mini"><span>Y tick interval</span><input id="comparisonYTickInterval" type="number" min="0" step="any" placeholder="Auto"></label>
+            </div>
+          </div>
+        </details>
+        <details class="comparison-config-section">
+          <summary>Item overrides</summary>
+          <p class="hint">Leave a field blank to use the common axis setting.</p>
+          <div id="comparisonItems" class="comparison-item-list"></div>
+        </details>
+        <details class="comparison-config-section">
+          <summary>Settings</summary>
+          <label class="field"><span>Figure size</span><select id="comparisonSizePreset"><option>Single column</option><option>One-and-half column</option><option>Double column</option><option>Square</option><option>Custom</option></select></label>
+          <div class="field-row"><label class="field"><span>Width (mm)</span><input id="comparisonWidthMm" type="number" min="20" value="85"></label><label class="field"><span>Height (mm)</span><input id="comparisonHeightMm" type="number" min="20" value="70"></label></div>
+          <div class="field-row"><label class="field"><span>Font size</span><input id="comparisonFontSize" type="number" min="4" step="0.5" value="9"></label><label class="field"><span>Line width</span><input id="comparisonLineWidth" type="number" min="0.1" step="0.1" value="1.5"></label></div>
+          <div class="field-row"><label class="field"><span>Marker size</span><input id="comparisonMarkerSize" type="number" min="0" step="0.5" value="3.5"></label><label class="field"><span>Marker edge width</span><input id="comparisonMarkerEdgeWidth" type="number" min="0" step="0.1" value="0.8"></label></div>
+          <label class="field"><span>Marker edge color</span><input id="comparisonMarkerEdgeColor" type="color" value="#ffffff"></label>
+        </details>
+        <details class="comparison-config-section">
+          <summary>Export</summary>
+          <label class="field"><span>Output format</span><select id="comparisonExportFormat"><option value="svg">SVG</option><option value="png">PNG</option><option value="pdf">PDF</option><option value="tiff">TIFF</option><option value="eps">EPS</option></select></label>
+          <label class="field"><span>Raster DPI</span><input id="comparisonExportDpi" type="number" min="72" max="2400" step="1" value="300"></label>
+          <label class="check"><input id="comparisonTransparentBackground" type="checkbox"><span>Transparent background</span></label>
+        </details>
+        <div class="button-grid"><button id="comparisonSaveConfig" class="button secondary">Save JSON</button><button id="comparisonLoadConfig" class="button secondary">Load JSON</button></div>
+      </aside>
+    </section>
+
+    <section id="rateTab" class="tab-panel rate-layout hidden">
+      <aside class="panel sample-panel">
+        <div class="panel-heading"><h2>Samples</h2><button id="toggleSamples" class="text-button">Clear</button></div>
+        <p class="hint">Edit the display name below each original sample name. Names are shared across all graphs. Group mode uses the original name prefix.</p>
+        <div id="rateSamples" class="rate-rows"></div>
+      </aside>
+
+      <section class="panel workspace rate-workspace">
+        <div class="panel-heading">
+          <div><h2>Rate plot</h2><span id="rateSummary" class="muted"></span></div>
+          <div class="button-group">
+            <button id="exportLegend" class="button secondary">Export Legend</button>
+            <button id="exportFigureButton" class="button secondary">Export Figure</button>
+          </div>
+        </div>
+        <details class="rate-results" open>
+          <summary>Calculated specific rates and fitting results</summary>
+          <div class="table-wrap rate-fit-wrap"><table id="rateTable" class="rate-fit-table"></table></div>
+        </details>
+        <div id="ratePlot" class="rate-plot"></div>
+      </section>
+
+      <aside id="rateConfigPanel" class="panel config-panel rate-config collapsible-config-panel">
+        <div class="config-panel-heading">
+          <h2>Rate config</h2>
+          <button id="toggleRateConfig" class="sidebar-collapse-button" type="button" aria-expanded="true" aria-label="Hide Rate config" title="Hide Rate config">&#x203a;</button>
+        </div>
+        <label class="field"><span>Plot mode</span><select id="plotMode"><option>Separate</option><option>Combined</option></select></label>
+        <label class="field"><span>X-axis values</span><select id="xAxisMode"><option value="sample">Sample name</option><option value="group">Group name</option><option value="custom">Custom labels</option></select></label>
+        <label class="field"><span>Separator</span><input id="separator" value="."></label>
+        <label class="field"><span>Color preset</span><select id="palettePreset"><option>Okabe-Ito</option><option>Tableau 10</option><option>ColorBrewer Set2</option><option>ColorBrewer Dark2</option><option>Viridis</option><option>Plasma</option><option>Inferno</option><option>Magma</option><option>Cividis</option><option>Turbo</option></select></label>
+        <label id="paletteSegmentsField" class="field hidden"><span>Palette segments</span><input id="paletteSegments" type="number" min="2" max="64" step="1" value="8"></label>
+        <label class="field"><span>Color bars by</span><select id="colorMode"><option value="sample">Sample / group</option><option value="item">Rate item</option></select></label>
+
+        <div id="groupColorSection" class="hidden">
+          <details class="comparison-config-section">
+            <summary>Group colors &amp; markers</summary>
+            <div id="groupColors" class="rate-rows compact"></div>
+          </details>
+          <details class="comparison-config-section">
+            <summary>Color, Marker &amp; Line intervals</summary>
+            <label class="field"><span>Color interval</span><input id="rateColorCycleInterval" type="number" min="1" max="8" step="1" value="8" required></label>
+            <label class="check"><input id="rateColorRepeatEach" type="checkbox"><span>Repeat each color</span></label>
+            <label class="field"><span>Marker interval</span><input id="rateMarkerCycleInterval" type="number" min="1" max="9" step="1" value="9" required></label>
+            <label class="check"><input id="rateMarkerRepeatEach" type="checkbox"><span>Repeat each marker</span></label>
+            <label class="field"><span>Line interval</span><input id="rateLineCycleInterval" type="number" min="1" max="4" step="1" value="1" required></label>
+            <label class="check"><input id="rateLineRepeatEach" type="checkbox"><span>Repeat each line</span></label>
+          </details>
+        </div>
+
+        <hr>
+        <h3>Rate items</h3>
+        <div id="rateItems" class="comparison-item-list"></div>
+
+        <hr>
+        <h3>Quality</h3>
+        <label class="field"><span>R² warning threshold</span><input id="r2WarningThreshold" type="number" min="0" max="1" step="0.01" value="0.9"></label>
+
+        <hr>
+        <label class="check"><input id="showError" type="checkbox" checked><span>Show error bars</span></label>
+        <label class="field"><span>Error type</span><select id="errorType"><option>Sample SD</option><option>SE</option><option>95% CI</option><option>None</option></select></label>
+        <label class="check"><input id="showSwarm" type="checkbox" checked><span>Show swarm plot</span></label>
+        <div class="field-row">
+          <label class="field"><span>Swarm jitter</span><input id="swarmJitter" type="number" min="0" step="0.01" value="0.10"></label>
+          <label class="field"><span>Marker size</span><input id="swarmMarkerSize" type="number" min="1" step="1" value="24"></label>
+        </div>
+        <div class="field-row">
+          <label class="field"><span>Marker edge color</span><input id="rateMarkerEdgeColor" type="color" value="#ffffff"></label>
+          <label class="field"><span>Marker edge width</span><input id="rateMarkerEdgeWidth" type="number" min="0" step="0.1" value="0.7"></label>
+        </div>
+        <label class="field"><span>Bar outline width</span><input id="rateLineWidth" type="number" min="0.1" step="0.1" value="0.8"></label>
+        <label class="check"><input id="showValues" type="checkbox"><span>Show values</span></label>
+        <hr>
+        <h3>Visibility</h3>
+        <label class="check"><input id="showTitle" type="checkbox" checked><span>Show title</span></label>
+        <label class="check"><input id="showXLabel" type="checkbox" checked><span>Show X-axis name</span></label>
+        <label class="check"><input id="showYLabel" type="checkbox" checked><span>Show Y-axis name</span></label>
+        <label class="check"><input id="showXTickLabels" type="checkbox" checked><span>Show X tick labels</span></label>
+        <label class="check"><input id="showYTickLabels" type="checkbox" checked><span>Show Y tick labels</span></label>
+        <label class="check"><input id="rateShowLegend" type="checkbox" checked><span>Show legend (Combined)</span></label>
+        <label class="field"><span>X tick label angle (°)</span><input id="rateXTickLabelAngle" type="number" min="-180" max="180" step="1" value="0"></label>
+        <label class="field"><span>X-axis label</span><input id="xLabel" value="Sample"></label>
+        <label class="field"><span>Combined Y-axis label</span><input id="yLabel" value="Rate"></label>
+        <label class="field"><span>Combined Y-axis scale</span><select id="rateYScale"><option value="linear">Linear</option><option value="log">Log</option></select></label>
+        <div class="field-row"><label class="field"><span>Combined Y min</span><input id="rateYMin" type="number" step="any"></label><label class="field"><span>Combined Y max</span><input id="rateYMax" type="number" step="any"></label></div>
+        <label class="field"><span>Combined Y ticks</span><input id="rateYTicks" placeholder="0.01, 0.1, 1"></label>
+        <label class="field"><span>Title override</span><input id="rateTitle"></label>
+        <hr>
+        <h3>Settings</h3>
+        <label class="field"><span>Figure size</span><select id="rateSizePreset"><option>Single column</option><option>One-and-half column</option><option>Double column</option><option>Square</option><option>Custom</option></select></label>
+        <div class="field-row">
+          <label class="field"><span>Width (mm)</span><input id="plotWidthMm" type="number" min="20" step="1" value="85"></label>
+          <label class="field"><span>Height/panel (mm)</span><input id="plotHeightMm" type="number" min="20" step="1" value="70"></label>
+        </div>
+        <label class="field"><span>Font size (pt)</span><input id="rateFontSize" type="number" min="4" step="0.5" value="9"></label>
+        <label class="check"><input id="showGrid" type="checkbox" checked><span>Show grid</span></label>
+        <hr>
+        <h3>Export</h3>
+        <label class="field"><span>Figure output</span><select id="rateExportLayout"><option value="grid">One grid figure</option><option value="individual">Individual figure files</option></select></label>
+        <div class="field-row">
+          <label class="field"><span>Grid rows</span><input id="rateExportRows" type="number" min="1" step="1" placeholder="Auto"></label>
+          <label class="field"><span>Grid columns</span><input id="rateExportColumns" type="number" min="1" step="1" placeholder="Auto"></label>
+        </div>
+        <label class="field"><span>Output format</span><select id="rateExportFormat"><option value="svg">SVG</option><option value="png">PNG</option><option value="pdf">PDF</option><option value="tiff">TIFF</option><option value="eps">EPS</option></select></label>
+        <label class="field"><span>Raster DPI</span><input id="rateExportDpi" type="number" min="72" max="2400" step="1" value="300"></label>
+        <label class="check"><input id="rateTransparentBackground" type="checkbox"><span>Transparent background</span></label>
+
+        <div class="button-grid">
+          <button id="saveConfig" class="button secondary">Save JSON</button>
+          <button id="loadConfig" class="button secondary">Load JSON</button>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status"></div>
+  <div id="dropOverlay" class="drop-overlay hidden" role="status" aria-live="polite">
+    <div class="drop-card">
+      <span class="drop-icon">↓</span>
+      <strong>Drop to open</strong>
+      <span>Excel workbook or .growthdata</span>
+    </div>
+  </div>
+  <div id="busy" class="busy hidden"><div class="spinner"></div><span>Analyzing workbook…</span></div>
+
+  <script src="../rate_model.js"></script>
+  <script src="../comparison_model.js"></script>
+  <script src="../analysis_model.js"></script>
+  <script src="../config_model.js"></script>
+  <script src="../data_display_model.js"></script>
+  <script src="../custom_data_model.js"></script>
+  <script src="../file_drop_model.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
