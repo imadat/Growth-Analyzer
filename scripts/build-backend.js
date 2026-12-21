@@ -44,14 +44,39 @@ async function buildBackend() {
   await promoteBackend(staging);
 }
 
-async function renameWithRetry(source, destination) {
-  for (let attempt = 0; ; attempt += 1) {
+// Dropbox, antivirus scanners and the search indexer can keep a freshly built
+// backend open for minutes, so a locked move is retried before the build fails.
+const RENAME_TIMEOUT_MS = 3 * 60 * 1000;
+const RENAME_MAX_PAUSE_MS = 5000;
+const LOCKED_RENAME_ERRORS = new Set(["EPERM", "EACCES", "EBUSY"]);
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function renameWithRetry(source, destination, {
+  rename = fs.rename,
+  timeoutMs = RENAME_TIMEOUT_MS,
+  wait = delay,
+  now = Date.now,
+  log = console.log,
+} = {}) {
+  const deadline = now() + timeoutMs;
+  let pause = 250;
+  let announced = false;
+  for (;;) {
     try {
-      await fs.rename(source, destination);
+      await rename(source, destination);
       return;
     } catch (error) {
-      if (attempt >= 19 || !["EPERM", "EACCES", "EBUSY"].includes(error.code)) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      if (!LOCKED_RENAME_ERRORS.has(error.code) || now() + pause > deadline) throw error;
+      if (!announced) {
+        log(`${source} is in use by another process (for example Dropbox or antivirus); `
+          + `retrying the move for up to ${Math.round(timeoutMs / 1000)} s...`);
+        announced = true;
+      }
+      await wait(pause);
+      pause = Math.min(pause * 2, RENAME_MAX_PAUSE_MS);
     }
   }
 }
@@ -84,7 +109,7 @@ async function promoteBackend(staging) {
   }
 }
 
-module.exports = { buildBackend, promoteBackend };
+module.exports = { buildBackend, promoteBackend, renameWithRetry, RENAME_TIMEOUT_MS };
 
 if (require.main === module) {
   buildBackend().catch((error) => {
